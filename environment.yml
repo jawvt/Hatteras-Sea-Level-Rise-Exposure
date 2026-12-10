@@ -1,0 +1,15 @@
+name: hatteras-slr
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - geopandas
+  - rasterio
+  - pyproj
+  - pyarrow
+  - pytest
+  - matplotlib       # PNG layer maps
+  # command-line tools (replace Homebrew)
+  - gdal
+  - tippecanoe
+  - go-pmtiles
