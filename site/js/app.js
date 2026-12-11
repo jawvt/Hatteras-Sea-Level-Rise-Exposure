@@ -380,7 +380,7 @@ function showPopup(f, lngLat) {
     `<div class="meta">PIN ${p.pin} · ${p.cls}</div>` +
     `<table><tr><th>Land</th><td class="num">${fmtUSD(p.land)}</td></tr>` +
     `<tr><th>Building</th><td class="num">${fmtUSD(p.bldg)}</td></tr>` +
-    `<tr><th>Total assessed</th><td class="num"><b>${fmtUSD(p.val)}</b></td></tr></table>` +
+    `<tr><th>Land + building</th><td class="num"><b>${fmtUSD(p.val)}</b></td></tr></table>` +
     `<div class="meta" style="margin-top:6px">${state.year}, ${SHORT[state.scenario]}: ` +
     `${tier === 'dry' ? '' : `<span class="dot ${tier}"></span>`}${txt}. ${judged}</div>` +
     `<table class="fy"><tr><th>First year affected</th><th class="num">Minor flood</th><th class="num">High tide</th></tr>${rows}</table></div>`,
@@ -403,7 +403,7 @@ const csvCell = (v) => {
 $('download').addEventListener('click', async () => {
   parcelTable ??= await (await fetch('data/parcels.json')).json();
   const col = Object.fromEntries(parcelTable.columns.map((c, i) => [c, i]));
-  const header = ['PIN', 'Address', 'Category', 'Class', 'Land value', 'Building value', 'Total value',
+  const header = ['PIN', 'Address', 'Category', 'Class', 'Land value', 'Building value', 'Land + building value',
     `Tier in ${state.year}`, 'Judged by',
     ...SCEN.flatMap((sc) => [`First year minor flood (${sc})`, `First year high tide (${sc})`])];
   const out = [header];
