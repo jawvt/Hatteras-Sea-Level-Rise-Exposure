@@ -15,7 +15,8 @@ const COLORS = {
   bldg: '#8a6a3d',
 };
 const STEP_ALPHA = 0.09;          // each stacked half-foot level adds this much blue
-const PLAY_MS = 450;              // one year per tick
+const PLAY_MS = 450;              // one year per tick at 1×
+const SPEEDS = [0.5, 1, 2, 4];    // speed button cycles these; starts at 1×
 const CDP_BOUNDS = [[-75.70709, 35.20432], [-75.66736, 35.23583]];
 const MAX_BOUNDS = [[-75.80, 35.15], [-75.56, 35.29]];
 const RULE_CODE = { building: 'b', parcel: 'p' };
@@ -32,6 +33,10 @@ const fmtN = (v) => v.toLocaleString('en-US');
 
 // ---- data ---------------------------------------------------------------------------------
 const app = await (await fetch('data/app.json')).json();
+// Parcel table (first year reached per scenario): colours the parcels and feeds the CSV. Not awaited
+// here, so the map does not wait for it.
+const parcelTableReady = fetch('data/parcels.json').then((r) => r.json());
+let parcelTable = null;
 const SCEN = app.scenarios.map((s) => s.key);
 const CODE = Object.fromEntries(app.scenarios.map((s) => [s.key, s.code]));
 const BY_CODE = Object.fromEntries(app.scenarios.map((s) => [s.code, s.key]));
@@ -71,11 +76,30 @@ maplibregl.addProtocol('pmtiles', protocol.tile);
 const fyKey = (tier, sc = state.scenario, rule = state.rule) => `${RULE_CODE[rule]}${tier}_${CODE[sc]}`;
 const levelFilter = (lv) => ['all', ['>=', ['get', 'level_ft'], lv - 0.01], ['<=', ['get', 'level_ft'], lv + 0.01]];
 
-function parcelColor() {
-  return ['case',
-    ['<=', ['coalesce', ['get', fyKey('c')], 9999], state.year], COLORS.chronic,
-    'rgba(0,0,0,0)'];
-}
+// Smooth playback: changing a layer filter or a data-driven colour makes MapLibre rebuild every tile of
+// the source, so water and parcels used to arrive late and patchily each year. Instead every high-tide
+// level any scenario reaches gets its own fixed-filter layers, and only the current level's opacity is
+// non-zero (a constant opacity change just repaints; zero-opacity layers are skipped). Parcels are
+// coloured through feature-state, which also needs no rebuild.
+const LEVELS = [...new Set(SCEN.flatMap((sc) => app.heights[sc].chronic_level.map((v) => +v.toFixed(1))))]
+  .sort((a, b) => a - b);
+const lvId = (kind, lv) => `water-${kind}-${lv.toFixed(1)}`;
+const LEVEL_PAINT = {
+  base: { prop: 'fill-opacity', on: 0.55 },
+  chronic: { prop: 'fill-opacity', on: STEP_ALPHA },
+  edge: { prop: 'line-opacity', on: 1 },
+};
+const levelLayers = (kind) => LEVELS.map((lv) => ({
+  id: lvId(kind, lv), source: 'water', 'source-layer': 'water_fine', filter: levelFilter(lv),
+  ...(kind === 'edge'
+    ? { type: 'line', paint: { 'line-color': COLORS.waterEdge, 'line-opacity': 0, 'line-opacity-transition': { duration: 0 },
+                               'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.4, 16, 1.1] } }
+    : { type: 'fill', paint: { 'fill-color': kind === 'base' ? COLORS.waterBase : COLORS.water, 'fill-opacity': 0,
+                               'fill-opacity-transition': { duration: 0 }, 'fill-antialias': false } }),
+}));
+const baseLevelLayers = levelLayers('base');
+const chronicLevelLayers = levelLayers('chronic');
+const edgeLevelLayers = levelLayers('edge');
 
 const IMAGERY_TILES =
   'https://services.nconemap.gov/secure/rest/services/Imagery/Orthoimagery_Latest_cached/ImageServer/tile/{z}/{y}/{x}';
@@ -98,7 +122,7 @@ const map = new maplibregl.Map({
       protomaps: { type: 'vector', url: 'pmtiles://' + abs('data/basemap.pmtiles'),
                    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://protomaps.com">Protomaps</a>' },
       water: { type: 'vector', url: 'pmtiles://' + abs('data/water.pmtiles'), attribution: 'NOAA OCM' },
-      overlays: { type: 'vector', url: 'pmtiles://' + abs('data/overlays.pmtiles'),
+      overlays: { type: 'vector', url: 'pmtiles://' + abs('data/overlays.pmtiles'), promoteId: { parcels: 'id' },
                   attribution: 'Dare County · U.S. Census' },
       // NC OneMap orthoimagery, streamed (not stored). Hatteras tiles were flown 2020-02-15 at 0.5 m.
       imagery: { type: 'raster', tileSize: 256, maxzoom: 19, tiles: [IMAGERY_TILES],
@@ -107,15 +131,13 @@ const map = new maplibregl.Map({
     layers: [
       ...baseLayers,
       { id: 'imagery', type: 'raster', source: 'imagery', layout: { visibility: 'none' } },   // Aerial button
-      { id: 'water-base', type: 'fill', source: 'water', 'source-layer': 'water_fine', filter: levelFilter(-1),
-        paint: { 'fill-color': COLORS.waterBase, 'fill-opacity': 0.55, 'fill-antialias': false } },
+      ...baseLevelLayers,
       ...stepLayers,
-      { id: 'water-chronic', type: 'fill', source: 'water', 'source-layer': 'water_fine', filter: levelFilter(-1),
-        paint: { 'fill-color': COLORS.water, 'fill-opacity': STEP_ALPHA, 'fill-antialias': false } },
+      ...chronicLevelLayers,
       { id: 'parcels-fill', type: 'fill', source: 'overlays', 'source-layer': 'parcels',
-        paint: { 'fill-color': COLORS.chronic, 'fill-opacity': 0 } },   // starts off; see LAYER_GROUPS
-      { id: 'water-edge', type: 'line', source: 'water', 'source-layer': 'water_fine', filter: levelFilter(-1),
-        paint: { 'line-color': COLORS.waterEdge, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.4, 16, 1.1] } },
+        paint: { 'fill-color': ['case', ['boolean', ['feature-state', 'reached'], false], COLORS.chronic, 'rgba(0,0,0,0)'],
+                 'fill-opacity': 0 } },   // starts off; see LAYER_GROUPS
+      ...edgeLevelLayers,
       { id: 'parcels-line', type: 'line', source: 'overlays', 'source-layer': 'parcels',
         paint: { 'line-color': '#5a5a5a', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.15, 16, 0.8] } },
       { id: 'parcel-selected', type: 'line', source: 'overlays', 'source-layer': 'parcels', filter: ['==', ['get', 'id'], -1],
@@ -172,7 +194,7 @@ function togglePanel(el, btn) {
 // ---- layers: a button under Legend that turns map layers on and off ---------------------------
 const LAYER_GROUPS = [
   { label: 'Water at high tide',
-    ids: ['water-base', ...stepLayers.map((l) => l.id), 'water-chronic', 'water-edge'] },
+    ids: [...baseLevelLayers, ...stepLayers, ...chronicLevelLayers, ...edgeLevelLayers].map((l) => l.id) },
   // Starts off. Toggled by opacity, not visibility, so a click still opens the parcel popup.
   { label: 'Parcels reached at high tide', ids: ['parcels-fill'], on: false,
     set: (on) => map.setPaintProperty('parcels-fill', 'fill-opacity', on ? 0.70 : 0) },
@@ -294,57 +316,88 @@ $('year').addEventListener('input', () => { state.year = +$('year').value; updat
 const ICON_PLAY = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5 13.5 8 4 13.5z" fill="currentColor"/></svg>';
 const ICON_PAUSE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" fill="currentColor"/></svg>';
 let playTimer = null;
+let speed = 1;
+const tickMs = () => PLAY_MS / speed;
 function setPlaying(on) {
   clearInterval(playTimer);
   playTimer = null;
   $('play').innerHTML = on ? ICON_PAUSE : ICON_PLAY;
   $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
-  if (!on) return;
+  if (!on) { announce(); return; }
   if (state.year >= Y1) { state.year = Y0; update(); }
   playTimer = setInterval(() => {
     if (state.year >= Y1) { setPlaying(false); return; }
     state.year += 1; update();
-  }, PLAY_MS);
+  }, tickMs());
 }
 $('play').addEventListener('click', () => setPlaying(!playTimer));
 
+// Speed button: 0.5× → 1× → 2× → 4× → 0.5×. A change while playing takes effect at once.
+function showSpeed() {
+  $('speed').textContent = `${speed}×`;
+  $('speed').setAttribute('aria-label', `Playback speed ${speed}×. Click to change.`);
+}
+$('speed').addEventListener('click', () => {
+  speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+  showSpeed();
+  if (playTimer) setPlaying(true);
+});
+showSpeed();
+
 // ---- counter -------------------------------------------------------------------------------
-let shownValue = 0, tween = null;
-function animateCounter(target) {
+// The total, the breakdown table and the chart's year line glide to each new year. While playing the
+// glide is linear and lasts exactly one tick, so they move continuously instead of jumping and pausing.
+const CATS = ['improved', 'vacant', 'exempt', 'all'];
+$('breakdown').innerHTML =
+  `<thead><tr><th></th><th>Parcels</th><th>Value</th></tr></thead><tbody>` +
+  CATS.map((c) => `<tr class="${c === 'all' ? 'total' : ''}"><td>${c === 'all' ? 'All parcels' : CAT_LABEL[c]}</td>` +
+    `<td id="bd-n-${c}"></td><td id="bd-v-${c}"></td></tr>`).join('') + '</tbody>';
+
+function counterTarget() {
+  const i = state.year - Y0;
+  const t = app.totals[state.scenario][state.rule].chronic;
+  return { year: state.year, ...Object.fromEntries(CATS.flatMap((c) => [[`n_${c}`, t[c].parcels[i]], [`v_${c}`, t[c].value[i]]])) };
+}
+let shown = null, tween = null, markerYear = state.year;
+function drawCounter(v) {
+  $('counter-value').textContent = fmtUSD(v.v_all);
+  $('counter-sub').textContent = `${fmtN(Math.round(v.n_all))} parcels · ${SHORT[state.scenario]} scenario`;
+  for (const c of CATS) {
+    $(`bd-n-${c}`).textContent = fmtN(Math.round(v[`n_${c}`]));
+    $(`bd-v-${c}`).textContent = fmtM(v[`v_${c}`]);
+  }
+  markerYear = v.year;
+  chart.draw();
+}
+// Screen readers hear the settled value, not every gliding frame, and nothing while playing.
+function announce(target = counterTarget()) {
+  $('counter-live').textContent = playTimer ? '' :
+    `${fmtUSD(target.v_all)} in ${state.year}, ${fmtN(target.n_all)} parcels, ${state.scenario} scenario`;
+}
+function updateCounter() {
+  const target = counterTarget();
+  $('counter-year').textContent = state.year;
+  announce(target);
   cancelAnimationFrame(tween);
-  const from = shownValue, t0 = performance.now(), dur = REDUCED_MOTION ? 0 : 350;
+  const from = shown ?? target, t0 = performance.now();
+  const dur = REDUCED_MOTION || !shown ? 0 : playTimer ? tickMs() : 350;
+  const ease = playTimer ? (k) => k : (k) => 1 - (1 - k) ** 3;
   const step = (t) => {
     const k = dur ? Math.min(1, (t - t0) / dur) : 1;
-    shownValue = from + (target - from) * (1 - (1 - k) ** 3);
-    $('counter-value').textContent = fmtUSD(shownValue);
+    const e = ease(k);
+    shown = Object.fromEntries(Object.keys(target).map((key) => [key, from[key] + (target[key] - from[key]) * e]));
+    drawCounter(shown);
     if (k < 1) tween = requestAnimationFrame(step);
   };
-  tween = requestAnimationFrame(step);
-}
-
-function updateCounter() {
-  const i = state.year - Y0;
-  const t = app.totals[state.scenario][state.rule];
-  const get = (tier, cat, k) => t[tier][cat][k][i];
-  const total = get('chronic', 'all', 'value');
-  const n = get('chronic', 'all', 'parcels');
-  animateCounter(total);
-  $('counter-year').textContent = state.year;
-  $('counter-sub').textContent = `${fmtN(n)} parcels · ${SHORT[state.scenario]} scenario`;
-  const row = (label, cat, cls = '') =>
-    `<tr class="${cls}"><td>${label}</td><td>${fmtN(get('chronic', cat, 'parcels'))}</td>` +
-    `<td>${fmtM(get('chronic', cat, 'value'))}</td></tr>`;
-  $('breakdown').innerHTML =
-    `<thead><tr><th></th><th>Parcels</th><th>Value</th></tr></thead><tbody>` +
-    row(CAT_LABEL.improved, 'improved') + row(CAT_LABEL.vacant, 'vacant') +
-    row(CAT_LABEL.exempt, 'exempt') + row('All parcels', 'all', 'total') + '</tbody>';
+  step(t0);
+  if (dur) tween = requestAnimationFrame(step);
 }
 
 // ---- chart ----------------------------------------------------------------------------------
 const yearMarker = {
   id: 'yearMarker',
   afterDatasetsDraw(chart) {
-    const x = chart.scales.x.getPixelForValue(state.year - Y0);
+    const x = chart.scales.x.getPixelForValue(markerYear - Y0);
     const { top, bottom } = chart.chartArea;
     const ctx = chart.ctx;
     ctx.save();
@@ -383,7 +436,10 @@ const chart = new Chart($('chart'), {
   plugins: [yearMarker],
 });
 
+let chartKey = null;
 function updateChart() {
+  if (chartKey === state.scenario + state.rule) return;   // year only: the counter glide redraws the year line
+  chartKey = state.scenario + state.rule;
   const tt = (sc) => app.totals[sc][state.rule];
   const sum = (sc, k) => app.years.map((_, i) =>
     tt(sc).chronic.all[k][i] / 1e6);
@@ -404,15 +460,42 @@ function updateChart() {
 }
 
 // ---- water + parcels ----------------------------------------------------------------------
+let shownLevel = null;
+function showLevel(lv) {
+  if (lv === shownLevel) return;
+  for (const [kind, { prop, on }] of Object.entries(LEVEL_PAINT)) {
+    if (shownLevel != null) map.setPaintProperty(lvId(kind, shownLevel), prop, 0);
+    map.setPaintProperty(lvId(kind, lv), prop, on);
+  }
+  shownLevel = lv;
+}
+
+// Feature-state 'reached' per parcel; only parcels whose status changed are touched.
+let PCOL = null;
+const reached = new Set();
+parcelTableReady.then((t) => {
+  parcelTable = t;
+  PCOL = Object.fromEntries(t.columns.map((c, i) => [c, i]));
+  if (map.isStyleLoaded()) updateParcels();
+});
+function updateParcels() {
+  if (!parcelTable) return;   // applied when the table arrives
+  const col = PCOL[fyKey('c')];
+  for (const r of parcelTable.rows) {
+    const id = r[PCOL.id], on = r[col] != null && r[col] <= state.year;
+    if (on === reached.has(id)) continue;
+    map.setFeatureState({ source: 'overlays', sourceLayer: 'parcels', id }, { reached: on });
+    if (on) reached.add(id); else reached.delete(id);
+  }
+}
+
 function updateMap() {
   const i = state.year - Y0;
   const h = app.heights[state.scenario];
   const ch = h.chronic_level[i];
   app.steps.forEach((s, k) => map.setPaintProperty(`water-step-${k}`, 'fill-opacity', s <= ch + 1e-6 ? STEP_ALPHA : 0));
-  map.setFilter('water-base', levelFilter(ch));
-  map.setFilter('water-chronic', levelFilter(ch));
-  map.setFilter('water-edge', levelFilter(ch));
-  map.setPaintProperty('parcels-fill', 'fill-color', parcelColor());
+  showLevel(+ch.toFixed(1));
+  updateParcels();
   $('height-main').innerHTML =
     `High tide <b>${h.chronic_ft[i].toFixed(2)} ft</b>`;
   $('height-hint').textContent = `Above MHHW (1983–2001); +${h.rise_cm[i].toFixed(0)} cm since 2005`;
@@ -472,13 +555,12 @@ map.on('mouseenter', 'parcels-fill', () => { map.getCanvas().style.cursor = 'poi
 map.on('mouseleave', 'parcels-fill', () => { map.getCanvas().style.cursor = ''; });
 
 // ---- CSV of affected parcels -------------------------------------------------------------
-let parcelTable = null;
 const csvCell = (v) => {
   const s = v == null ? '' : String(v);
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 $('download').addEventListener('click', async () => {
-  parcelTable ??= await (await fetch('data/parcels.json')).json();
+  await parcelTableReady;
   const col = Object.fromEntries(parcelTable.columns.map((c, i) => [c, i]));
   const header = ['PIN', 'Address', 'Category', 'Class', 'Land value', 'Building value', 'Land + building value',
     'Judged by', ...SCEN.map((sc) => `First year at high tide (${sc})`)];

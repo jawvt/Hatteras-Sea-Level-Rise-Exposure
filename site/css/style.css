@@ -63,7 +63,7 @@ button, input, select { font-family: var(--serif); font-size: 14px; }
 
 /* ---- timeline ---- */
 .timeline {
-  display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 12px;
+  display: grid; grid-template-columns: auto auto auto 1fr auto; align-items: center; gap: 12px;
   background: var(--paper); padding: 10px 14px; margin-top: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.15);
 }
 .play {
@@ -72,6 +72,12 @@ button, input, select { font-family: var(--serif); font-size: 14px; }
 }
 .play svg { display: block; }
 .play:hover, .play:focus-visible { background: #000; color: #fff; }
+.speed {
+  height: 28px; min-width: 42px; padding: 0 7px; border: 1px solid #000; border-radius: 14px; background: #fff;
+  color: #000; font-family: var(--serif); font-size: 13px; font-weight: bold; cursor: pointer;
+  font-variant-numeric: tabular-nums; margin-left: -4px;
+}
+.speed:hover, .speed:focus-visible { background: #000; color: #fff; }
 .year-readout { font-size: 30px; min-width: 2.6em; font-variant-numeric: tabular-nums; }
 #year { width: 100%; accent-color: #000; }
 .height-readout { position: relative; color: var(--muted); font-size: 13px; text-align: right; min-width: 15em; }
@@ -193,5 +199,8 @@ button, input, select { font-family: var(--serif); font-size: 14px; }
   .bar-group { left: auto; top: auto; right: 6px; bottom: 50px; transform: none; }
   .height-readout { grid-column: 1 / -1; text-align: left; }
   .info.up .hint { left: 0; right: auto; width: min(320px, 100%); }
-  .timeline { grid-template-columns: auto auto 1fr; }
+  .timeline { grid-template-columns: auto auto auto 1fr; }
 }
+
+/* read by screen readers only: the counter's final value (the visible numbers glide) */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

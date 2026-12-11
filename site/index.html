@@ -42,6 +42,7 @@
 
     <div class="timeline" aria-label="Year">
       <button id="play" class="play" type="button" aria-label="Play"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5 13.5 8 4 13.5z" fill="currentColor"/></svg></button>
+      <button id="speed" class="speed" type="button" title="Playback speed (click to change)">1×</button>
       <div class="year-readout"><span id="year-label">2025</span></div>
       <input id="year" type="range" min="2025" max="2100" step="1" value="2025" aria-label="Year">
       <div class="height-readout">
@@ -73,7 +74,8 @@
       </div>
     </fieldset>
 
-    <div class="counter" aria-live="polite">
+    <div class="counter">
+      <div class="sr-only" id="counter-live" aria-live="polite"></div>
       <div class="counter-label">Assessed value reached by high tide in <span id="counter-year">2025</span></div>
       <div class="counter-value" id="counter-value">$0</div>
       <div class="counter-sub" id="counter-sub"></div>
