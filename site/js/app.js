@@ -77,6 +77,9 @@ function parcelColor() {
     'rgba(0,0,0,0)'];
 }
 
+const IMAGERY_TILES =
+  'https://services.nconemap.gov/secure/rest/services/Imagery/Orthoimagery_Latest_cached/ImageServer/tile/{z}/{y}/{x}';
+
 const baseLayers = basemaps.layers('protomaps', basemaps.namedFlavor('white'))
   .filter((l) => l.type !== 'symbol');   // decision: no basemap labels
 
@@ -97,9 +100,13 @@ const map = new maplibregl.Map({
       water: { type: 'vector', url: 'pmtiles://' + abs('data/water.pmtiles'), attribution: 'NOAA OCM' },
       overlays: { type: 'vector', url: 'pmtiles://' + abs('data/overlays.pmtiles'),
                   attribution: 'Dare County · U.S. Census' },
+      // NC OneMap orthoimagery, streamed (not stored). Hatteras tiles were flown 2020-02-15 at 0.5 m.
+      imagery: { type: 'raster', tileSize: 256, maxzoom: 19, tiles: [IMAGERY_TILES],
+                 attribution: 'NC CGIA / NC OneMap' },
     },
     layers: [
       ...baseLayers,
+      { id: 'imagery', type: 'raster', source: 'imagery', layout: { visibility: 'none' } },   // Aerial button
       { id: 'water-base', type: 'fill', source: 'water', 'source-layer': 'water_fine', filter: levelFilter(-1),
         paint: { 'fill-color': COLORS.waterBase, 'fill-opacity': 0.55, 'fill-antialias': false } },
       ...stepLayers,
@@ -205,6 +212,29 @@ class LayersControl {
   onRemove() {}
 }
 map.addControl(new LayersControl(), 'top-left');
+
+// ---- aerial: a separate on/off button under Layers; imagery sits above the basemap, under the water ----
+class AerialControl {
+  onAdd() {
+    const el = document.createElement('div');
+    el.className = 'maplibregl-ctrl maplibregl-ctrl-group aerial-ctrl';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Aerial';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.title = 'Show or hide aerial imagery (NC OneMap, February 2020)';
+    btn.addEventListener('click', () => {
+      const on = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', String(on));
+      map.setLayoutProperty('imagery', 'visibility', on ? 'visible' : 'none');
+      $('imagery-credit').hidden = !on;
+    });
+    el.append(btn);
+    return el;
+  }
+  onRemove() {}
+}
+map.addControl(new AerialControl(), 'top-left');
 
 // ---- scale bar: alternating black/white, numbered ticks 0-5, "Miles" centred below ----------
 // Four alternating quarter sections, labelled only at 0, half and full. Full length is 1 mile at
