@@ -1,5 +1,7 @@
 # Sea-Level Rise Exposure — Hatteras Village, NC
 
+**Live map: https://jawvt.github.io/Hatteras-Sea-Level-Rise-Exposure/**
+
 Open-source exposure analysis and static web map for Hatteras village, NC (Census "Hatteras CDP",
 Dare County). For each year 2025–2100 and each of the five 2022 NOAA/interagency sea-level
 scenarios, it reports the total assessed value (land + building, Jan 1 2025 revaluation) and the
