@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sea-Level Rise Exposure — Hatteras Village, NC</title>
+<meta name="description" content="Assessed property value in Hatteras village, NC, reached by sea-level rise each year 2025–2100 under the five 2022 NOAA scenarios.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="masthead">
+  <h1>Sea-Level Rise Exposure <span class="sep">·</span> Hatteras Village, North Carolina</h1>
+  <p class="subtitle">Assessed value (land + building, 2025) of parcels reached by high water each year, 2025–2100</p>
+</header>
+
+<main class="layout">
+  <section class="map-column" aria-label="Map">
+    <div class="map-frame">
+      <div class="neatline">
+        <div id="map" role="region" aria-label="Map of Hatteras village with water and parcels"></div>
+        <div class="bar-group">
+          <svg class="north-arrow" viewBox="0 0 40 70" width="26" height="45" aria-label="North arrow" role="img">
+            <text x="20" y="16" text-anchor="middle">N</text>
+            <path d="M20 22 L31 66 L20 56 L9 66 Z" fill="#000"/>
+          </svg>
+          <div class="scale-bar" id="scale-bar" aria-label="Scale bar"></div>
+        </div>
+        <div class="map-key">
+          <div class="author">Alex Wood, December 10, 2026</div>
+          <div class="map-sources">NOAA OCM · Dare County · U.S. Census ·
+            © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors ·
+            <a href="https://protomaps.com" target="_blank" rel="noopener">Protomaps</a></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="timeline" aria-label="Year">
+      <button id="play" class="play" type="button" aria-label="Play">▶</button>
+      <div class="year-readout"><span id="year-label">2025</span></div>
+      <input id="year" type="range" min="2025" max="2100" step="1" value="2025" aria-label="Year">
+      <div class="height-readout">
+        <span id="height-main"></span>
+        <span class="info up" tabindex="0" role="button" aria-label="What the water heights mean" aria-describedby="height-hint">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="4.6" r="1" fill="currentColor"/><path d="M8 7v5" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span class="hint" id="height-hint" role="tooltip"></span>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Controls and results">
+    <fieldset class="control">
+      <legend>Sea-level scenario (NOAA 2022)</legend>
+      <div class="segmented" id="scenario"></div>
+    </fieldset>
+
+    <fieldset class="control">
+      <legend>Count a parcel when water reaches
+        <span class="info" tabindex="0" role="button" aria-label="How parcels are counted" aria-describedby="rule-hint">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="4.6" r="1" fill="currentColor"/><path d="M8 7v5" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span class="hint" id="rule-hint" role="tooltip"></span>
+        </span>
+      </legend>
+      <div class="segmented two" id="rule">
+        <label><input type="radio" name="rule" value="building" checked> main building</label>
+        <label><input type="radio" name="rule" value="parcel"> the lot</label>
+      </div>
+    </fieldset>
+
+    <div class="counter" aria-live="polite">
+      <div class="counter-label">Assessed value affected in <span id="counter-year">2025</span></div>
+      <div class="counter-value" id="counter-value">$0</div>
+      <div class="counter-sub" id="counter-sub"></div>
+      <table class="breakdown" id="breakdown"></table>
+    </div>
+
+    <div class="chart-box">
+      <div class="chart-title">Affected value by year, <span id="chart-scenario"></span> ($ millions)</div>
+      <div class="chart-wrap"><canvas id="chart" aria-label="Chart of affected value by year"></canvas></div>
+    </div>
+
+    <div class="actions">
+      <button id="download" type="button">Download affected parcels (CSV)</button>
+      <button id="sources-btn" type="button" aria-expanded="false" aria-controls="sources">Sources</button>
+    </div>
+
+    <p class="sources" id="sources" hidden>
+      Sources: NOAA Sea Level Rise Viewer (NC_Middle2, 2020 lidar) and 2022 Interagency scenarios at Cape Hatteras
+      Fishing Pier 8654400; NOAA CO-OPS tidal datums (8654467); Dare County tax roll (2025 revaluation) and GIS
+      parcels; Microsoft Global ML Building Footprints (ODbL) and FEMA USA Structures (CC BY 4.0); U.S. Census TIGER/Line;
+      basemap © OpenStreetMap contributors (ODbL), Protomaps. Minor high-tide-flood level 0.04·GT + 0.50 m above MHHW.
+      No owner names are shown.
+    </p>
+  </section>
+</main>
+
+<template id="legend-template">
+    <div class="legend" id="legend">
+      <div class="legend-row"><span class="sw parcel chronic"></span>Parcel reached by daily high tides (chronic)</div>
+      <div class="legend-row"><span class="sw parcel episodic"></span>Parcel reached by minor high-tide floods only (episodic)</div>
+      <div class="legend-row"><span class="sw parcel dry"></span>Parcel not reached</div>
+      <div class="legend-row"><span class="sw water-deep"></span><span class="sw water-shallow"></span>Water at high tide (darker = deeper)</div>
+      <div class="legend-row"><span class="sw water-episodic"></span>Extra water in a minor high-tide flood</div>
+      <div class="legend-row"><span class="sw cdp"></span>Hatteras CDP (study area)</div>
+    </div>
+</template>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="lib/pmtiles.js"></script>
+<script src="lib/basemaps.js"></script>
+<script src="lib/chart.umd.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

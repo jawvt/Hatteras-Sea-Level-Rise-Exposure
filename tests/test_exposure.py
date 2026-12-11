@@ -120,3 +120,27 @@ def test_first_year_matches_totals(tot, parcels):
     t = tot[(tot["scenario"] == "Intermediate") & (tot["year"] == 2060) & (tot["rule"] == "building")
             & (tot["category"] == "all")]["parcels"].sum()
     assert n == t
+
+
+# ---- web map data (layer 7) ------------------------------------------------------------
+def test_site_app_json_matches_totals():
+    import json
+    app_path = ROOT / "site" / "data" / "app.json"
+    if not app_path.exists():
+        pytest.skip("site/data/app.json not built")
+    app = json.loads(app_path.read_text())
+    tot = pd.read_parquet(PROCESSED / "06_totals.parquet")
+    tot["scenario"] = tot["scenario"].astype(str)
+    for sc in SCEN:
+        for rule in ["building", "parcel"]:
+            for tier in ["chronic", "episodic"]:
+                t = tot[(tot["scenario"] == sc) & (tot["rule"] == rule) & (tot["tier"] == tier)
+                        & (tot["category"] == "all")].sort_values("year")
+                assert app["totals"][sc][rule][tier]["all"]["value"] == t["value"].astype(int).tolist()
+                assert app["totals"][sc][rule][tier]["all"]["parcels"] == t["parcels"].astype(int).tolist()
+        # drawn 0.1-ft level never runs ahead of the height, and is within 0.1 ft of it
+        h = app["heights"][sc]
+        for k in ["chronic", "episodic"]:
+            ht, lv = np.array(h[f"{k}_ft"]), np.array(h[f"{k}_level"])
+            assert (lv <= ht + 1e-6).all() and (ht - lv < 0.1 + 1e-6).all()
+            assert (np.diff(lv) >= 0).all()
