@@ -1,7 +1,7 @@
 .DS_Store
 .claude/
 Hatteras SLR Prompt.txt
-data/
+/data/
 logs/
 __pycache__/
 24x36 Nelson Map.pdf
