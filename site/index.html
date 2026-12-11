@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sea-Level Rise Exposure — Hatteras Village, NC</title>
-<meta name="description" content="Assessed property value in Hatteras village, NC, reached by sea-level rise each year 2025–2100 under the five 2022 NOAA scenarios.">
+<meta name="description" content="Assessed property value in Hatteras village, NC, reached by daily high tide as sea level rises, each year 2025–2100, under the five 2022 NOAA scenarios. High tide only: no storm surge or flooding.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="lib/maplibre-gl.css">
 <link rel="stylesheet" href="css/style.css">
@@ -12,7 +12,10 @@
 <body>
 <header class="masthead">
   <h1>Sea-Level Rise Exposure <span class="sep">·</span> Hatteras Village, North Carolina</h1>
-  <p class="subtitle">Assessed value (land + building, 2025) of parcels reached by high water each year, 2025–2100</p>
+  <p class="subtitle">Assessed value (land + building, 2025) of parcels reached by high tide each year, 2025–2100</p>
+  <p class="scope"><b>High tide only.</b> This model shows where the average daily high tide (mean higher high water)
+    would reach as the sea rises. It does not model storm surge, nuisance or minor flooding, waves, rain or erosion,
+    so real flooding reaches more property, sooner.</p>
 </header>
 
 <main class="layout">
@@ -37,7 +40,7 @@
     </div>
 
     <div class="timeline" aria-label="Year">
-      <button id="play" class="play" type="button" aria-label="Play">▶</button>
+      <button id="play" class="play" type="button" aria-label="Play"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5 13.5 8 4 13.5z" fill="currentColor"/></svg></button>
       <div class="year-readout"><span id="year-label">2025</span></div>
       <input id="year" type="range" min="2025" max="2100" step="1" value="2025" aria-label="Year">
       <div class="height-readout">
@@ -57,7 +60,7 @@
     </fieldset>
 
     <fieldset class="control">
-      <legend>Count a parcel when water reaches
+      <legend>Count a parcel when high tide reaches
         <span class="info" tabindex="0" role="button" aria-label="How parcels are counted" aria-describedby="rule-hint">
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="4.6" r="1" fill="currentColor"/><path d="M8 7v5" stroke="currentColor" stroke-width="1.6"/></svg>
           <span class="hint" id="rule-hint" role="tooltip"></span>
@@ -70,14 +73,14 @@
     </fieldset>
 
     <div class="counter" aria-live="polite">
-      <div class="counter-label">Assessed value affected in <span id="counter-year">2025</span></div>
+      <div class="counter-label">Assessed value reached by high tide in <span id="counter-year">2025</span></div>
       <div class="counter-value" id="counter-value">$0</div>
       <div class="counter-sub" id="counter-sub"></div>
       <table class="breakdown" id="breakdown"></table>
     </div>
 
     <div class="chart-box">
-      <div class="chart-title">Affected value by year, <span id="chart-scenario"></span> ($ millions)</div>
+      <div class="chart-title">Value reached by high tide, <span id="chart-scenario"></span> ($ millions)</div>
       <div class="chart-wrap"><canvas id="chart" aria-label="Chart of affected value by year"></canvas></div>
     </div>
 
@@ -90,7 +93,7 @@
       Sources: NOAA Sea Level Rise Viewer (NC_Middle2, 2020 lidar) and 2022 Interagency scenarios at Cape Hatteras
       Fishing Pier 8654400; NOAA CO-OPS tidal datums (8654467); Dare County tax roll (2025 revaluation) and GIS
       parcels; Microsoft Global ML Building Footprints (ODbL) and FEMA USA Structures (CC BY 4.0); U.S. Census TIGER/Line;
-      basemap © OpenStreetMap contributors (ODbL), Protomaps. Minor high-tide-flood level 0.04·GT + 0.50 m above MHHW.
+      basemap © OpenStreetMap contributors (ODbL), Protomaps.
       No owner names are shown.
     </p>
   </section>
@@ -98,11 +101,9 @@
 
 <template id="legend-template">
     <div class="legend" id="legend">
-      <div class="legend-row"><span class="sw parcel chronic"></span>Parcel reached by daily high tides (chronic)</div>
-      <div class="legend-row"><span class="sw parcel episodic"></span>Parcel reached by minor high-tide floods only (episodic)</div>
-      <div class="legend-row"><span class="sw parcel dry"></span>Parcel not reached</div>
+      <div class="legend-row"><span class="sw parcel chronic"></span>Parcel reached at high tide</div>
+      <div class="legend-row"><span class="sw parcel dry"></span>Parcel not reached at high tide</div>
       <div class="legend-row"><span class="sw water-deep"></span><span class="sw water-shallow"></span>Water at high tide (darker = deeper)</div>
-      <div class="legend-row"><span class="sw water-episodic"></span>Extra water in a minor high-tide flood</div>
       <div class="legend-row"><span class="sw cdp"></span>Hatteras CDP (study area)</div>
     </div>
 </template>

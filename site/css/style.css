@@ -4,9 +4,7 @@
   --muted: #555;
   --rule: #c9c9c9;
   --chronic: #d7191c;
-  --episodic: #f4c430;
   --water: #1d5c96;
-  --water-episodic: #9cc8e8;
   --water-shown: #92b3d0;   /* the water as it renders on the map */
   --paper: #fff;
 }
@@ -26,6 +24,8 @@ button, input, select { font-family: var(--serif); font-size: 14px; }
 .masthead h1 { margin: 0; font-size: 24px; font-weight: normal; letter-spacing: 0.01em; }
 .masthead .sep { color: var(--muted); }
 .subtitle { margin: 2px 0 0; color: var(--muted); font-style: italic; }
+.scope { margin: 6px 0 0; max-width: 980px; font-size: 14px; line-height: 1.35; color: var(--ink);
+  border-left: 3px solid var(--chronic); padding: 2px 0 2px 8px; }
 
 .layout {
   display: grid;
@@ -68,8 +68,9 @@ button, input, select { font-family: var(--serif); font-size: 14px; }
 }
 .play {
   width: 40px; height: 40px; border-radius: 50%; border: 1px solid #000; background: #fff;
-  font-size: 16px; cursor: pointer; line-height: 1;
+  color: #000; padding: 0; cursor: pointer; display: grid; place-items: center; flex: none;
 }
+.play svg { display: block; }
 .play:hover, .play:focus-visible { background: #000; color: #fff; }
 .year-readout { font-size: 30px; min-width: 2.6em; font-variant-numeric: tabular-nums; }
 #year { width: 100%; accent-color: #000; }
@@ -116,34 +117,42 @@ button, input, select { font-family: var(--serif); font-size: 14px; }
 .breakdown tr.total td { border-top: 1px solid var(--rule); font-weight: bold; }
 .dot { display: inline-block; width: 10px; height: 10px; border: 1px solid #333; margin-right: 4px; vertical-align: -1px; }
 .dot.chronic { background: var(--chronic); }
-.dot.episodic { background: var(--episodic); }
 
 .chart-box { margin: 0; }
 .chart-title { font-weight: bold; margin-bottom: 4px; }
 .chart-wrap { position: relative; height: 210px; }
 
 /* ---- legend control (button under the zoom buttons) ---- */
-.legend-ctrl { position: relative; }
+.legend-ctrl, .layers-ctrl { position: relative; }
+.maplibregl-ctrl-group.layers-ctrl > button {
+  font-family: var(--serif); font-size: 13px; font-weight: bold; color: #000; width: auto; padding: 0 8px;
+}
+.maplibregl-ctrl-group.layers-ctrl.open > button,
+.maplibregl-ctrl-group.layers-ctrl.open > button:hover { background: #000; color: #fff; }
+.layers-ctrl .layers { width: auto; white-space: nowrap; padding-right: 14px; }
+.layers-ctrl.open .layers { display: block; }
+.layers label { display: flex; align-items: center; gap: 7px; margin: 3px 0; cursor: pointer; }
+.layers input { margin: 0; accent-color: #000; }
 .maplibregl-ctrl-group.legend-ctrl > button {
   font-family: var(--serif); font-size: 13px; font-weight: bold; color: #000; width: auto; padding: 0 8px;
 }
 .maplibregl-ctrl-group.legend-ctrl.open > button,
 .maplibregl-ctrl-group.legend-ctrl.open > button:hover { background: #000; color: #fff; }
-.legend-ctrl .legend {
-  display: none; position: absolute; left: 0; top: calc(100% + 6px); width: 300px;
+.legend-ctrl .legend, .layers-ctrl .layers {
+  display: none; position: absolute; left: calc(100% + 6px); top: 0; z-index: 3;
+  max-width: calc(100vw - 150px);
   background: #fff; border: 1px solid #000; padding: 7px 10px 6px; font-family: var(--serif); font-size: 13.5px;
   line-height: 1.35; color: var(--ink);
 }
+.legend-ctrl .legend { width: 300px; }
 .legend-ctrl.open .legend { display: block; }
 .legend-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
 .sw { display: inline-block; width: 22px; height: 13px; flex: none; }
 .sw.parcel { border: 1px solid #444; }
 .sw.parcel.chronic { background: var(--chronic); opacity: .85; }
-.sw.parcel.episodic { background: var(--episodic); opacity: .9; }
 .sw.parcel.dry { background: #fff; border-color: #999; }
 .sw.water-deep { background: #2f6aa0; width: 11px; margin-right: -6px; }
 .sw.water-shallow { background: #a9c4dd; width: 11px; }
-.sw.water-episodic { background: var(--water-episodic); opacity: .7; }
 .sw.cdp { border-top: 2px dashed #000; height: 0; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }

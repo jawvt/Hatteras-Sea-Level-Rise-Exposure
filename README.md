@@ -5,6 +5,11 @@ Dare County). For each year 2025–2100 and each of the five 2022 NOAA/interagen
 scenarios, it reports the total assessed value (land + building, Jan 1 2025 revaluation) and the
 number of parcels reached by water. It measures exposure only: there are no depth-damage curves.
 
+**The web map shows high tide only**: where the average daily high tide (MHHW plus the projected
+rise) reaches each year. It does not show storm surge or minor high-tide flooding, so real flooding
+reaches more property, sooner. The analysis files also hold a minor-flood tier (high tide plus
+NOAA's minor high-tide-flood threshold), which the map does not display.
+
 ## Read before using
 
 - **Screening model.** This uses NOAA's "bathtub" method: water spreads to every connected place

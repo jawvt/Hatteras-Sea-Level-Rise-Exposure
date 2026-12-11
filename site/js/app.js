@@ -8,10 +8,9 @@ const Chart = window.Chart;
 // ---- constants -------------------------------------------------------------------------
 const COLORS = {
   chronic: '#d7191c',
-  episodic: '#f4c430',
   water: '#1d5c96',
   waterEdge: '#0b355e',
-  waterEpisodic: '#9cc8e8',
+  waterBase: '#9cc8e8',   // light base under the stacked levels, so the water reads blue
   land: '#d8c595',
   bldg: '#8a6a3d',
 };
@@ -75,7 +74,6 @@ const levelFilter = (lv) => ['all', ['>=', ['get', 'level_ft'], lv - 0.01], ['<=
 function parcelColor() {
   return ['case',
     ['<=', ['coalesce', ['get', fyKey('c')], 9999], state.year], COLORS.chronic,
-    ['<=', ['coalesce', ['get', fyKey('a')], 9999], state.year], COLORS.episodic,
     'rgba(0,0,0,0)'];
 }
 
@@ -102,13 +100,13 @@ const map = new maplibregl.Map({
     },
     layers: [
       ...baseLayers,
-      { id: 'water-episodic', type: 'fill', source: 'water', 'source-layer': 'water_fine', filter: levelFilter(-1),
-        paint: { 'fill-color': COLORS.waterEpisodic, 'fill-opacity': 0.55, 'fill-antialias': false } },
+      { id: 'water-base', type: 'fill', source: 'water', 'source-layer': 'water_fine', filter: levelFilter(-1),
+        paint: { 'fill-color': COLORS.waterBase, 'fill-opacity': 0.55, 'fill-antialias': false } },
       ...stepLayers,
       { id: 'water-chronic', type: 'fill', source: 'water', 'source-layer': 'water_fine', filter: levelFilter(-1),
         paint: { 'fill-color': COLORS.water, 'fill-opacity': STEP_ALPHA, 'fill-antialias': false } },
       { id: 'parcels-fill', type: 'fill', source: 'overlays', 'source-layer': 'parcels',
-        paint: { 'fill-color': COLORS.chronic, 'fill-opacity': 0.70 } },
+        paint: { 'fill-color': COLORS.chronic, 'fill-opacity': 0 } },   // starts off; see LAYER_GROUPS
       { id: 'water-edge', type: 'line', source: 'water', 'source-layer': 'water_fine', filter: levelFilter(-1),
         paint: { 'line-color': COLORS.waterEdge, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.4, 16, 1.1] } },
       { id: 'parcels-line', type: 'line', source: 'overlays', 'source-layer': 'parcels',
@@ -147,15 +145,66 @@ class LegendControl {
     btn.setAttribute('aria-controls', 'legend');
     btn.title = 'Show or hide the legend';
     el.append(btn, $('legend-template').content.cloneNode(true));
-    btn.addEventListener('click', () => {
-      const open = el.classList.toggle('open');
-      btn.setAttribute('aria-expanded', String(open));
-    });
+    btn.addEventListener('click', () => togglePanel(el, btn));
     return el;
   }
   onRemove() {}
 }
 map.addControl(new LegendControl(), 'top-left');
+
+// Only one map panel (legend or layers) is open at a time.
+function togglePanel(el, btn) {
+  const open = !el.classList.contains('open');
+  document.querySelectorAll('.legend-ctrl.open, .layers-ctrl.open').forEach((o) => {
+    o.classList.remove('open'); o.querySelector('button').setAttribute('aria-expanded', 'false');
+  });
+  el.classList.toggle('open', open);
+  btn.setAttribute('aria-expanded', String(open));
+}
+
+// ---- layers: a button under Legend that turns map layers on and off ---------------------------
+const LAYER_GROUPS = [
+  { label: 'Water at high tide',
+    ids: ['water-base', ...stepLayers.map((l) => l.id), 'water-chronic', 'water-edge'] },
+  // Starts off. Toggled by opacity, not visibility, so a click still opens the parcel popup.
+  { label: 'Parcels reached at high tide', ids: ['parcels-fill'], on: false,
+    set: (on) => map.setPaintProperty('parcels-fill', 'fill-opacity', on ? 0.70 : 0) },
+  { label: 'Parcel boundaries', ids: ['parcels-line'] },
+  { label: 'Hatteras CDP outline', ids: ['cdp-line'] },
+  { label: 'Basemap', ids: baseLayers.map((l) => l.id) },
+];
+class LayersControl {
+  onAdd() {
+    const el = document.createElement('div');
+    el.className = 'maplibregl-ctrl maplibregl-ctrl-group layers-ctrl';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Layers';
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'layers-panel');
+    btn.title = 'Turn map layers on or off';
+    const panel = document.createElement('div');
+    panel.className = 'layers';
+    panel.id = 'layers-panel';
+    for (const g of LAYER_GROUPS) {
+      const lab = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = g.on ?? true;
+      box.addEventListener('change', () => {
+        if (g.set) g.set(box.checked);
+        else for (const id of g.ids) map.setLayoutProperty(id, 'visibility', box.checked ? 'visible' : 'none');
+      });
+      lab.append(box, g.label);
+      panel.append(lab);
+    }
+    el.append(btn, panel);
+    btn.addEventListener('click', () => togglePanel(el, btn));
+    return el;
+  }
+  onRemove() {}
+}
+map.addControl(new LayersControl(), 'top-left');
 
 // ---- scale bar: alternating black/white, numbered ticks 0-5, "Miles" centred below ----------
 // Four alternating quarter sections, labelled only at 0, half and full. Full length is 1 mile at
@@ -211,11 +260,14 @@ document.querySelectorAll('input[name=rule]').forEach((el) => el.addEventListene
 $('year').addEventListener('input', () => { state.year = +$('year').value; update(); });
 
 // ---- play ------------------------------------------------------------------------------------
+// Drawn icons, not ▶/❚❚ characters: phones render those as colour emoji.
+const ICON_PLAY = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5 13.5 8 4 13.5z" fill="currentColor"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" fill="currentColor"/></svg>';
 let playTimer = null;
 function setPlaying(on) {
   clearInterval(playTimer);
   playTimer = null;
-  $('play').textContent = on ? '❚❚' : '▶';
+  $('play').innerHTML = on ? ICON_PAUSE : ICON_PLAY;
   $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
   if (!on) return;
   if (state.year >= Y1) { state.year = Y0; update(); }
@@ -244,20 +296,16 @@ function updateCounter() {
   const i = state.year - Y0;
   const t = app.totals[state.scenario][state.rule];
   const get = (tier, cat, k) => t[tier][cat][k][i];
-  const total = get('chronic', 'all', 'value') + get('episodic', 'all', 'value');
-  const n = get('chronic', 'all', 'parcels') + get('episodic', 'all', 'parcels');
+  const total = get('chronic', 'all', 'value');
+  const n = get('chronic', 'all', 'parcels');
   animateCounter(total);
   $('counter-year').textContent = state.year;
   $('counter-sub').textContent = `${fmtN(n)} parcels · ${SHORT[state.scenario]} scenario`;
-  const row = (label, cat, cls = '') => {
-    const c = get('chronic', cat, 'value'), e = get('episodic', cat, 'value');
-    const cn = get('chronic', cat, 'parcels'), en = get('episodic', cat, 'parcels');
-    return `<tr class="${cls}"><td>${label}</td><td>${fmtM(c)} <small>(${cn})</small></td>` +
-           `<td>${fmtM(e)} <small>(${en})</small></td><td>${fmtM(c + e)}</td></tr>`;
-  };
+  const row = (label, cat, cls = '') =>
+    `<tr class="${cls}"><td>${label}</td><td>${fmtN(get('chronic', cat, 'parcels'))}</td>` +
+    `<td>${fmtM(get('chronic', cat, 'value'))}</td></tr>`;
   $('breakdown').innerHTML =
-    `<thead><tr><th></th><th><span class="dot chronic"></span>High tide</th>` +
-    `<th><span class="dot episodic"></span>Minor flood</th><th>Total</th></tr></thead><tbody>` +
+    `<thead><tr><th></th><th>Parcels</th><th>Value</th></tr></thead><tbody>` +
     row(CAT_LABEL.improved, 'improved') + row(CAT_LABEL.vacant, 'vacant') +
     row(CAT_LABEL.exempt, 'exempt') + row('All parcels', 'all', 'total') + '</tbody>';
 }
@@ -308,7 +356,7 @@ const chart = new Chart($('chart'), {
 function updateChart() {
   const tt = (sc) => app.totals[sc][state.rule];
   const sum = (sc, k) => app.years.map((_, i) =>
-    (tt(sc).chronic.all[k][i] + tt(sc).episodic.all[k][i]) / 1e6);
+    tt(sc).chronic.all[k][i] / 1e6);
   const others = SCEN.filter((sc) => sc !== state.scenario);
   chart.data.datasets = [
     { label: 'Land', data: sum(state.scenario, 'land'), stack: 'main', fill: 'origin',
@@ -329,14 +377,14 @@ function updateChart() {
 function updateMap() {
   const i = state.year - Y0;
   const h = app.heights[state.scenario];
-  const ch = h.chronic_level[i], ep = h.episodic_level[i];
+  const ch = h.chronic_level[i];
   app.steps.forEach((s, k) => map.setPaintProperty(`water-step-${k}`, 'fill-opacity', s <= ch + 1e-6 ? STEP_ALPHA : 0));
+  map.setFilter('water-base', levelFilter(ch));
   map.setFilter('water-chronic', levelFilter(ch));
   map.setFilter('water-edge', levelFilter(ch));
-  map.setFilter('water-episodic', levelFilter(ep));
   map.setPaintProperty('parcels-fill', 'fill-color', parcelColor());
   $('height-main').innerHTML =
-    `High tide <b>${h.chronic_ft[i].toFixed(2)} ft</b> · minor flood <b>${h.episodic_ft[i].toFixed(2)} ft</b>`;
+    `High tide <b>${h.chronic_ft[i].toFixed(2)} ft</b>`;
   $('height-hint').textContent = `Above MHHW (1983–2001); +${h.rise_cm[i].toFixed(0)} cm since 2005`;
 }
 
@@ -362,8 +410,7 @@ const BASIS = {
 
 function status(p, sc = state.scenario) {
   if ((p[fyKey('c', sc)] ?? 9999) <= state.year) return ['chronic', 'reached at high tide'];
-  if ((p[fyKey('a', sc)] ?? 9999) <= state.year) return ['episodic', 'reached in minor floods only'];
-  return ['dry', 'not reached'];
+  return ['dry', 'not reached at high tide'];
 }
 
 function showPopup(f, lngLat) {
@@ -372,7 +419,7 @@ function showPopup(f, lngLat) {
   const fy = (v) => (v == null ? 'after 2100' : v);
   const rows = SCEN.map((sc) =>
     `<tr class="${sc === state.scenario ? 'cur' : ''}"><td>${SHORT[sc]}</td>` +
-    `<td class="num">${fy(p[fyKey('a', sc)])}</td><td class="num">${fy(p[fyKey('c', sc)])}</td></tr>`).join('');
+    `<td class="num">${fy(p[fyKey('c', sc)])}</td></tr>`).join('');
   const judged = state.rule === 'building' ? `Judged by ${BASIS[p.basis] || p.basis}.`
                                            : 'Judged by any part of the lot (upper bound).';
   popup.setLngLat(lngLat).setHTML(
@@ -383,7 +430,7 @@ function showPopup(f, lngLat) {
     `<tr><th>Land + building</th><td class="num"><b>${fmtUSD(p.val)}</b></td></tr></table>` +
     `<div class="meta" style="margin-top:6px">${state.year}, ${SHORT[state.scenario]}: ` +
     `${tier === 'dry' ? '' : `<span class="dot ${tier}"></span>`}${txt}. ${judged}</div>` +
-    `<table class="fy"><tr><th>First year affected</th><th class="num">Minor flood</th><th class="num">High tide</th></tr>${rows}</table></div>`,
+    `<table class="fy"><tr><th>Scenario</th><th class="num">First year reached at high tide</th></tr>${rows}</table></div>`,
   ).addTo(map);
   popupFeature = f;
   map.setFilter('parcel-selected', ['==', ['get', 'id'], p.id]);
@@ -404,16 +451,15 @@ $('download').addEventListener('click', async () => {
   parcelTable ??= await (await fetch('data/parcels.json')).json();
   const col = Object.fromEntries(parcelTable.columns.map((c, i) => [c, i]));
   const header = ['PIN', 'Address', 'Category', 'Class', 'Land value', 'Building value', 'Land + building value',
-    `Tier in ${state.year}`, 'Judged by',
-    ...SCEN.flatMap((sc) => [`First year minor flood (${sc})`, `First year high tide (${sc})`])];
+    'Judged by', ...SCEN.map((sc) => `First year at high tide (${sc})`)];
   const out = [header];
   for (const r of parcelTable.rows) {
     const p = Object.fromEntries(parcelTable.columns.map((c, i) => [c, r[i]]));
     const [tier] = status(p);
     if (tier === 'dry') continue;
-    out.push([p.pin, p.addr, p.cat, p.cls, p.land, p.bldg, p.val, tier,
+    out.push([p.pin, p.addr, p.cat, p.cls, p.land, p.bldg, p.val,
       state.rule === 'building' ? p.basis : 'any part of lot',
-      ...SCEN.flatMap((sc) => [p[fyKey('a', sc)] ?? 'after 2100', p[fyKey('c', sc)] ?? 'after 2100'])]);
+      ...SCEN.map((sc) => p[fyKey('c', sc)] ?? 'after 2100')]);
   }
   const blob = new Blob([out.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' });
   const a = document.createElement('a');
