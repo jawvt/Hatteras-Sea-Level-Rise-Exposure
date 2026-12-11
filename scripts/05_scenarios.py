@@ -14,7 +14,8 @@ Decisions (approved 2026-12-10):
     2000->2005).
   * Episodic tier: NOAA minor high-tide-flood threshold formula 0.04*GT + 0.50 m above MHHW,
     with GT of the current Hatteras gauge 8654467.
-  * Heights are rounded DOWN to the 0.5-ft step. Chronic = projected rise; episodic = rise + threshold.
+  * Chronic = projected rise; episodic = rise + threshold. Exact heights are used for exposure
+    (approved 2026-12-10); the 0.5-ft step columns are kept for reference.
   * Sensitivity: "0 ft = today" (height measured from the 2025 level instead of the 1992 epoch).
 """
 import json
@@ -26,6 +27,7 @@ import pandas as pd
 from shapely.geometry import Point
 
 from common import MAPS, PROCESSED, RAW, get_logger
+from slr import MAX_STEP_FT as MAX_STEP, to_step
 
 SRC = RAW / "noaa_2022_slr_scenarios" / "station_8654400_all_percentiles.json"
 COOPS = RAW / "noaa_coops"
@@ -33,8 +35,6 @@ SA = PROCESSED / "01_study_area.parquet"
 OUT = PROCESSED / "05_water_heights.parquet"
 PNG = MAPS / "05_scenarios.png"
 FT = 0.3048
-STEP = 0.5
-MAX_STEP = 10.0
 YEARS = np.arange(2025, 2101)
 SCENARIOS = ["Low", "Intermediate-Low", "Intermediate", "Intermediate-High", "High"]
 
@@ -69,12 +69,6 @@ HTF_FT = (0.04 * gt_ft * FT + 0.50) / FT
 log.info("HTF threshold: 0.04 x GT (%.2f ft) + 0.50 m = %.3f ft above MHHW", gt_ft, HTF_FT)
 
 
-def to_step(h_ft):
-    """Round DOWN to the 0.5-ft step; below 0 -> NaN (dry), above 10 ft -> capped at 10 and flagged."""
-    s = np.floor(np.asarray(h_ft) / STEP) * STEP
-    return np.where(s < 0, np.nan, np.minimum(s, MAX_STEP))
-
-
 rows = []
 for _, r in proj.iterrows():
     rise_cm = np.interp(YEARS, dec_years, r[yr_cols].astype(float).values)
@@ -85,6 +79,7 @@ for _, r in proj.iterrows():
         "rise_cm_since_2005": rise_cm.round(2),
         "chronic_ft": h.round(4), "episodic_ft": (h + HTF_FT).round(4),
         "chronic_step_ft": to_step(h), "episodic_step_ft": to_step(h + HTF_FT),
+        "sens_chronic_ft": h_today.round(4), "sens_episodic_ft": (h_today + HTF_FT).round(4),
         "sens_chronic_step_ft": to_step(h_today), "sens_episodic_step_ft": to_step(h_today + HTF_FT),
         "above_10ft": (h + HTF_FT) > MAX_STEP,
     }))
